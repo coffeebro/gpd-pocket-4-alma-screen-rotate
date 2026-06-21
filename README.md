@@ -23,6 +23,8 @@ Tested on:
 scripts/
 ├── gpd-pocket4-landscape-boot.sh  # boot, console, Plymouth, and GDM rotation
 ├── gpd-pocket4-auto-rotate.sh     # MXC6655 accelerometer support through DKMS
+├── gpd-pocket4-resume-rotate-guard.sh
+│                                   # refresh sensor stack after resume
 ├── check.sh                       # repository sanity checks
 └── bootstrap.sh                   # placeholder for future setup
 ```
@@ -52,6 +54,8 @@ The script:
 - updates `/etc/default/grub`
 - copies your current GNOME `monitors.xml` into GDM's config so the login screen
   matches your session
+- normalizes stale `1600x2560` plus `right` rotation monitor configs to the
+  post-kernel-hint `2560x1600` landscape mode
 
 Reboot after running it:
 
@@ -103,6 +107,22 @@ The script:
 DKMS installs a kernel-install hook, so future AlmaLinux kernel installs should
 automatically rebuild the module as long as matching kernel development files are
 available.
+
+## Refresh Rotation After Resume
+
+If rotation stops working after suspend/resume, install the resume guard:
+
+```sh
+sudo ./scripts/gpd-pocket4-resume-rotate-guard.sh
+```
+
+The hook runs after resume and refreshes only the sensor side of the stack:
+
+- ensures `mxc4005` is loaded
+- retriggers IIO udev devices
+- restarts `iio-sensor-proxy`
+
+It deliberately does not call GNOME Shell, Mutter, or any display-changing API.
 
 ## Verify Auto-Rotation
 

@@ -24,6 +24,7 @@ Keep entries short and link to source files instead of duplicating details.
 - Local run command:
 - GPD Pocket 4 landscape boot helper: `sudo ./scripts/gpd-pocket4-landscape-boot.sh`
 - GPD Pocket 4 auto-rotate helper: `sudo ./scripts/gpd-pocket4-auto-rotate.sh`
+- GPD Pocket 4 resume guard: `sudo ./scripts/gpd-pocket4-resume-rotate-guard.sh`
 
 ## Important Decisions
 

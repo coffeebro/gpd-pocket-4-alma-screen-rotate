@@ -25,6 +25,22 @@ backup_file() {
   cp -a "$path" "$path.bak.$stamp"
 }
 
+normalize_monitors_xml() {
+  path=$1
+  [ -f "$path" ] || return 0
+
+  backup_file "$path"
+
+  # After video=eDP-1:panel_orientation=right_side_up is active, Mutter exposes
+  # the internal panel as 2560x1600. Older configs saved before that kernel
+  # hint used 1600x2560 plus a right rotation transform, which Mutter can reject
+  # after resume. Normalize those stale entries to the post-hint mode shape.
+  perl -0pi -e '
+    s/\n      <transform>\n        <rotation>right<\/rotation>\n        <flipped>no<\/flipped>\n      <\/transform>//g;
+    s/<width>1600<\/width>\n          <height>2560<\/height>/<width>2560<\/width>\n          <height>1600<\/height>/g;
+  ' "$path"
+}
+
 append_args_to_cmdline_file() {
   path=$1
   [ -f "$path" ] || return 0
@@ -125,6 +141,7 @@ configure_gdm_monitor_layout() {
   fi
 
   install -d -o gdm -g gdm -m 0700 /var/lib/gdm/.config
+  normalize_monitors_xml "$monitors_xml"
   backup_file /var/lib/gdm/.config/monitors.xml
   install -o gdm -g gdm -m 0644 "$monitors_xml" /var/lib/gdm/.config/monitors.xml
 }
