@@ -24,7 +24,8 @@ scripts/
 ├── gpd-pocket4-landscape-boot.sh  # boot, console, Plymouth, and GDM rotation
 ├── gpd-pocket4-auto-rotate.sh     # MXC6655 accelerometer support through DKMS
 ├── gpd-pocket4-resume-rotate-guard.sh
-│                                   # refresh sensor stack after resume
+│                                   # refresh sensor stack and display transform
+│                                   # after resume
 ├── check.sh                       # repository sanity checks
 └── bootstrap.sh                   # placeholder for future setup
 ```
@@ -116,13 +117,47 @@ If rotation stops working after suspend/resume, install the resume guard:
 sudo ./scripts/gpd-pocket4-resume-rotate-guard.sh
 ```
 
-The hook runs after resume and refreshes only the sensor side of the stack:
+By default, the installer configures the desktop user that invoked `sudo`. To
+install it for another user:
+
+```sh
+sudo ./scripts/gpd-pocket4-resume-rotate-guard.sh --user your-user
+```
+
+The root hook is installed at `/usr/lib/systemd/system-sleep/gpd-pocket4-rotation`,
+which is the systemd sleep hook path used by AlmaLinux 10. It runs after resume
+and refreshes the sensor side of the stack:
 
 - ensures `mxc4005` is loaded
 - retriggers IIO udev devices
 - restarts `iio-sensor-proxy`
 
-It deliberately does not call GNOME Shell, Mutter, or any display-changing API.
+The installer also enables a per-user systemd service,
+`gpd-pocket4-rotation-resume.service`. That service listens for logind's
+resume signal after the GNOME session is awake, then runs a small Mutter helper.
+The helper:
+
+- reads the current `iio-sensor-proxy` accelerometer orientation
+- honors the `screen-rotate@shyzus.github.io` extension's invert and offset
+  settings when that extension is installed
+- reads Mutter's current monitor serial and mode dynamically
+- applies the matching transform only if the built-in display is stale
+
+This avoids toggling GNOME Shell extensions and avoids talking to the GNOME
+session from a root sleep hook while the user session is frozen.
+
+Check the user service:
+
+```sh
+systemctl --user status gpd-pocket4-rotation-resume.service
+```
+
+Check recent logs:
+
+```sh
+journalctl --user -u gpd-pocket4-rotation-resume.service -b --no-pager
+journalctl -t gpd-pocket4-rotation -b --no-pager
+```
 
 ## Verify Auto-Rotation
 
