@@ -1,0 +1,167 @@
+# GPD Pocket 4 AlmaLinux Screen Rotation
+
+Setup notes and helper scripts for getting the GPD Pocket 4 display orientation
+working cleanly on AlmaLinux.
+
+This covers two separate problems:
+
+- The built-in portrait-native panel can boot sideways before the desktop starts.
+- GNOME auto-rotation needs the Pocket 4's `MXC6655` accelerometer exposed as an
+  IIO sensor.
+
+Tested on:
+
+- GPD Pocket 4 / `G1628-04`
+- AlmaLinux 10.2
+- Linux `6.12.0-211.22.1.el10_2.x86_64`
+- GNOME on Wayland
+- GDM login screen
+
+## What The Scripts Do
+
+```text
+scripts/
+├── gpd-pocket4-landscape-boot.sh  # boot, console, Plymouth, and GDM rotation
+├── gpd-pocket4-auto-rotate.sh     # MXC6655 accelerometer support through DKMS
+├── check.sh                       # repository sanity checks
+└── bootstrap.sh                   # placeholder for future setup
+```
+
+## Boot In Landscape
+
+First, log into GNOME and set the internal display the way you want it. On the
+Pocket 4 tested here, the internal panel is portrait-native `1600x2560`, and the
+working GNOME layout uses:
+
+- connector: `eDP-1`
+- rotation: `right`
+- scale: `2`
+
+Then run:
+
+```sh
+sudo ./scripts/gpd-pocket4-landscape-boot.sh
+```
+
+The script:
+
+- adds `fbcon=rotate:1`
+- adds `video=eDP-1:panel_orientation=right_side_up`
+- updates existing kernel entries with `grubby`
+- updates `/etc/kernel/cmdline` for future kernels
+- updates `/etc/default/grub`
+- copies your current GNOME `monitors.xml` into GDM's config so the login screen
+  matches your session
+
+Reboot after running it:
+
+```sh
+sudo reboot
+```
+
+You can verify the kernel argument after reboot with:
+
+```sh
+cat /proc/cmdline
+```
+
+Look for:
+
+```text
+fbcon=rotate:1 video=eDP-1:panel_orientation=right_side_up
+```
+
+## Enable Auto-Rotation
+
+The Pocket 4 tested here exposes its accelerometer as ACPI device `MXC6655:00`.
+AlmaLinux 10.2's current kernel sees the device, but the kernel config has
+`CONFIG_MXC4005` disabled. Without that driver, no `/sys/bus/iio/devices/*`
+accelerometer appears, and `iio-sensor-proxy` cannot report orientation to GNOME.
+
+Install the build/runtime prerequisites:
+
+```sh
+sudo dnf install dkms kernel-devel-matched gcc make curl iio-sensor-proxy
+```
+
+Then run:
+
+```sh
+sudo ./scripts/gpd-pocket4-auto-rotate.sh
+```
+
+The script:
+
+- fetches the upstream Linux `mxc4005` driver source matching the running
+  kernel's major/minor release
+- registers it as DKMS module `mxc4005/0.1`
+- builds and installs it for the running kernel
+- adds `mxc4005` to `/etc/modules-load.d/gpd-pocket4-auto-rotate.conf`
+- reloads the module
+- restarts `iio-sensor-proxy`
+
+DKMS installs a kernel-install hook, so future AlmaLinux kernel installs should
+automatically rebuild the module as long as matching kernel development files are
+available.
+
+## Verify Auto-Rotation
+
+Check DKMS:
+
+```sh
+dkms status -m mxc4005 -v 0.1
+```
+
+Expected shape:
+
+```text
+mxc4005/0.1, <kernel>, x86_64: installed
+```
+
+Check the IIO device:
+
+```sh
+cat /sys/bus/iio/devices/iio:device*/name
+```
+
+Expected:
+
+```text
+mxc4005
+```
+
+Check `iio-sensor-proxy`:
+
+```sh
+monitor-sensor --accel
+```
+
+Expected shape:
+
+```text
+=== Has accelerometer (orientation: normal)
+```
+
+If you use the GNOME extension `screen-rotate@shyzus.github.io`, disable and
+re-enable it after the first driver install, or log out and back in.
+
+## Notes
+
+- The module is out-of-tree until AlmaLinux enables `CONFIG_MXC4005` or ships the
+  driver in a package.
+- Secure Boot was disabled on the tested machine. DKMS signs the module with its
+  generated key, but Secure Boot systems may require enrolling that key.
+- The helper intentionally prefers the distro kernel driver if it becomes
+  available later.
+- `iio-sensor-proxy` may log `Could not find trigger name associated with ...`.
+  On the tested machine, polling still worked and GNOME received orientation.
+
+## Repository Checks
+
+Run:
+
+```sh
+./scripts/check.sh
+```
+
+This verifies the expected files exist and all shell scripts parse with `sh -n`.
